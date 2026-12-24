@@ -6,7 +6,9 @@
 # ======================================================================
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
+$JtFirstRun = -not (Test-Path -LiteralPath (Join-Path $CoreData 'settings.json'))
 $App = @{
+    FirstRun = $JtFirstRun; GmSel = $null; GmApps = @(); GmMsg = ''; GmReopen = $true; WStep = 1; WGoals = $null; WelcomeChain = $null
     Settings = Get-AppSettings; Busy = $false; Task = $null; Marq = 0; Page = 'Home'
     CleanSel = @{}; SizeLabels = @{}; Engine = $WorkerEngine; NeedsRestart = $false; LastDash = [datetime]::MinValue
     Os = (Get-OSInfo); AppsTab = 'startup'; Updates = $null; Pins = @(); UpdSel = @{}; NoWinget = $false; Bloat = $null; BloatSel = @{}; Security = $null; StartupEntries = @()

@@ -9,15 +9,35 @@
   <br><a href="README.el.md">Διάβασε στα ελληνικά</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/nmx88/johns-toolkit/actions/workflows/tests.yml"><img src="https://github.com/nmx88/johns-toolkit/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/nmx88/johns-toolkit/releases/latest"><img src="https://img.shields.io/github/v/release/nmx88/johns-toolkit?label=download" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4" alt="Windows 10 | 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"></a>
+</p>
+
 ---
 
 A friendly, portable toolkit with a neon dark/light interface. No installation, no ads, no telemetry.
 **Every change can be undone.**
 
+## 📸 Screenshots
+
+<p align="center">
+  <img src="https://github.com/nmx88/johns-toolkit/releases/latest/download/home.png" width="49%" alt="Home with Gaming mode">
+  <img src="https://github.com/nmx88/johns-toolkit/releases/latest/download/welcome.png" width="49%" alt="Welcome guide">
+  <img src="https://github.com/nmx88/johns-toolkit/releases/latest/download/cleanup.png" width="49%" alt="Cleanup">
+  <img src="https://github.com/nmx88/johns-toolkit/releases/latest/download/network.png" width="49%" alt="Network and VPN">
+</p>
+
+<sub>The pictures are made by the automated tests on Windows for every release, so they always show the latest version.</sub>
+
 ## ✨ Features
 
 | | |
 |---|---|
+| 🎮 **Gaming mode** | One switch before you play (performance power plan, notifications paused, Game Mode, indexing paused, background apps closed) and one after: everything goes back exactly as it was. |
+| 👋 **Welcome guide & simple menu** | Three easy steps on first start; a simple menu that shows only the everyday pages. |
 | 🧹 **Smart cleanup** | Removes only files that are *not in use* (age filter), Windows Update leftovers, error reports, crash dumps, browser cache, shader cache, `Windows.old` and more. Scan sizes first, then decide. |
 | ⚙️ **Windows settings** | 19 tweaks with on/off switches: visual effects, file extensions, faster menus, classic right-click, "End task", HAGS, Game Mode, Game DVR, mouse acceleration, ads, widgets and more. One click for all recommended, one click to restore everything. |
 | 🛠️ **Repair** | Windows Update reset (for errors like `0x80070490`), DISM + SFC system repair, restore points. Error codes are explained in plain language. |

@@ -358,6 +358,9 @@
               <Button x:Name="BtnQuickRestore" Style="{StaticResource Secondary}" Margin="0,0,10,10"/>
               <Button x:Name="BtnQuickClassic" Style="{StaticResource Secondary}" Margin="0,0,10,10"/>
             </WrapPanel>
+            <Border x:Name="GamingCard" Style="{StaticResource Card}" Margin="0,8,0,4" BorderThickness="1.5">
+              <StackPanel x:Name="GamingBody"/>
+            </Border>
             <Border Style="{StaticResource Card}" Margin="0,8,0,12">
               <TextBlock x:Name="TxtTip" Foreground="{DynamicResource SubBrush}"/>
             </Border>
@@ -513,7 +516,18 @@
                 <CheckBox x:Name="ChkAutoUpdate" Grid.Column="1" Style="{StaticResource Switch}"/>
               </Grid>
             </Border>
+            <Border Style="{StaticResource Card}">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,16,0">
+                  <TextBlock x:Name="SetSimpleT" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="SetSimpleD" FontSize="12" Foreground="{DynamicResource SubBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                </StackPanel>
+                <CheckBox x:Name="ChkSimple" Grid.Column="1" Style="{StaticResource Switch}"/>
+              </Grid>
+            </Border>
             <WrapPanel Margin="0,4,0,12">
+              <Button x:Name="BtnWelcome" Style="{StaticResource Secondary}" Margin="0,0,10,8"/>
               <Button x:Name="BtnShortcut" Style="{StaticResource Secondary}" Margin="0,0,10,10"/>
               <Button x:Name="BtnLogs" Style="{StaticResource Secondary}" Margin="0,0,10,10"/>
               <Button x:Name="BtnUpdate" Style="{StaticResource Secondary}" Margin="0,0,10,10"/>
@@ -550,6 +564,17 @@
           <ListBox x:Name="LogList" Height="150" Margin="0,12,0,0" Visibility="Collapsed" Background="{DynamicResource CardBrush}"
                    BorderBrush="{DynamicResource LineBrush}" FontFamily="Cascadia Mono, Consolas" FontSize="12"/>
         </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- ===================== WELCOME (first start) ===================== -->
+    <Grid x:Name="Welcome" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#CC000000">
+      <Border Width="760" VerticalAlignment="Center" Padding="30,26" CornerRadius="18"
+              Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5">
+        <Border.Effect><DropShadowEffect Color="{DynamicResource AccentColor}" BlurRadius="34" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
+        <ScrollViewer MaxHeight="640" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="WelcomeBody"/>
+        </ScrollViewer>
       </Border>
     </Grid>
 

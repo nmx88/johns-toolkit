@@ -81,3 +81,15 @@ function Add-PowerCard {
     $card.Child = $sp
     [void]$UI.TweakList.Children.Insert(0, $card)
 }
+
+# Applies every recommended Windows setting that is not on yet; returns how many changed (recorded in History, undoable)
+function Invoke-RecommendedTweaks {
+    $n = 0; $changed = @()
+    foreach ($t in (Get-VisibleTweaks | Where-Object { $_.Recommended })) { if (-not (Get-TweakState $t)) { Set-Tweak $t $true; $n++; $changed += @{ Id = $t.Id; Was = $false } } }
+    if ($n -gt 0) {
+        [void](Add-History 'tweak' 'hist.rec' @($n) @{ Type = 'tweaks'; Items = $changed })
+        $App.NeedsRestart = $true; $UI.RestartBanner.Visibility = 'Visible'
+    }
+    Build-TweakList
+    return $n
+}

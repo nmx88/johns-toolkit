@@ -50,6 +50,8 @@ jobs:
         run: |
           $tag = '${{ github.ref_name }}'
           $files = @(Get-ChildItem dist\*.zip, dist\SHA256SUMS.txt | ForEach-Object { $_.FullName })
+          # README pictures (made by the tests on real Windows): the README links to releases/latest/download/<name>.png
+          $files += @(Get-ChildItem tests\out\showcase\*.png -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
           if ($files.Count -eq 0) { throw 'No files in dist\ to publish.' }
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {

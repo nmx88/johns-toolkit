@@ -150,6 +150,7 @@ function Show-Page([string]$name) {
 }
 
 function Show-PageCore([string]$name) {
+    if ($name -eq 'Home') { Build-GamingCard }
     if ($name -eq 'History') { Build-HistoryPage }
     $App.Page = $name
     foreach ($k in $Pages.Keys) { if ($k -eq $name) { $UI[$Pages[$k]].Visibility = 'Visible' } else { $UI[$Pages[$k]].Visibility = 'Collapsed' } }
@@ -226,7 +227,7 @@ function Set-AllTexts {
     $txt = @{
         TxtRestart = 'restart.banner'; GDiskT = 'home.disk'; GRamT = 'home.ram'; GCpuT = 'home.cpu'; InfVpnT = 'home.vpn'; InfUpT = 'home.uptime'
         InfFreedT = 'home.freed'; QuickT = 'home.quick'; TxtTip = 'home.tip'; TxtAgeT = 'clean.age.t'; TxtAgeD = 'clean.age.d'
-        SpecT = 'spec.title'; SetFlickerT = 'set.flicker.t'; SetFlickerD = 'set.flicker.d'; SetAutoUpdT = 'set.autoupd.t'; SetAutoUpdD = 'set.autoupd.d'; PaletteHint = 'pal.hint'; SetLangT = 'set.lang'; SetThemeT = 'set.theme'; SetAutoT = 'set.auto.t'; SetAutoD = 'set.auto.d'; AboutT = 'about.t'
+        SpecT = 'spec.title'; SetFlickerT = 'set.flicker.t'; SetFlickerD = 'set.flicker.d'; SetAutoUpdT = 'set.autoupd.t'; SetAutoUpdD = 'set.autoupd.d'; SetSimpleT = 'set.simple.t'; SetSimpleD = 'set.simple.d'; PaletteHint = 'pal.hint'; SetLangT = 'set.lang'; SetThemeT = 'set.theme'; SetAutoT = 'set.auto.t'; SetAutoD = 'set.auto.d'; AboutT = 'about.t'
     }
     foreach ($k in $txt.Keys) { $UI[$k].Text = T $txt[$k] }
     $UI.AboutD.Text = (T 'about.d') -f $AppVersion
@@ -234,12 +235,12 @@ function Set-AllTexts {
         BtnQuickClean = 'home.btn.clean'; BtnQuickTweaks = 'home.btn.tweaks'; BtnQuickRestore = 'home.btn.restore'; BtnQuickClassic = 'home.btn.net'
         BtnScan = 'clean.btn.scan'; BtnClean = 'clean.btn.clean'; BtnCleanDefaults = 'clean.btn.defaults'
         BtnRec = 'tw.btn.rec'; BtnRestoreAll = 'tw.btn.restore'; BtnExplorer = 'tw.btn.explorer'
-        BtnShortcut = 'set.btn.shortcut'; BtnLogs = 'set.btn.logs'; BtnUpdate = 'set.btn.update'; BtnClassic = 'set.btn.classic'; BtnGithub = 'about.github'; BtnCopySpecs = 'spec.copy'; BtnSearch = 'pal.btn'
+        BtnShortcut = 'set.btn.shortcut'; BtnLogs = 'set.btn.logs'; BtnUpdate = 'set.btn.update'; BtnClassic = 'set.btn.classic'; BtnGithub = 'about.github'; BtnCopySpecs = 'spec.copy'; BtnSearch = 'pal.btn'; BtnWelcome = 'set.btn.welcome'
     }
     foreach ($k in $btn.Keys) { $UI[$k].Content = T $btn[$k] }
     if ($UI.LogList.Visibility -eq 'Visible') { $UI.BtnLog.Content = T 'log.hide' } else { $UI.BtnLog.Content = T 'log.show' }
     Update-AgeLabel
-    Build-CleanList; Build-TweakList; Build-RepairList; Build-ToolsList; Build-SettingsPage; Build-SpecGrid; Build-AppsPage; Build-SecurityPage; Build-NetPage; Build-CleanTabs; Build-NeonSign; Build-DevPage; Build-DiagPage
+    Build-CleanList; Build-TweakList; Build-RepairList; Build-ToolsList; Build-SettingsPage; Build-SpecGrid; Build-AppsPage; Build-SecurityPage; Build-NetPage; Build-CleanTabs; Build-NeonSign; Build-DevPage; Build-DiagPage; Build-GamingCard; Update-MenuMode
     if ($App.SpecsLang -and $App.SpecsLang -ne $script:LangCode -and -not $App.Busy) { $App.SpecsLang = $script:LangCode; Start-SpecsScan }
     if (-not $App.Busy) { Set-Ready }
     Show-Page $App.Page

@@ -2326,6 +2326,9 @@ function Show-ToolsMenu {
     ) }
 }
 
+# ===== JT-ENGINE-END =====
+# Everything above is shared with the window: app\Launcher.ps1 (and the tests) load the file only up to this line.
+# Keep this line exactly as it is, and put new shared functions above it.
 if ($Auto) { Invoke-AutoClean; return }
 
 Initialize-Console

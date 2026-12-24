@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.7.0
+- **New: Gaming mode** on the Home page. One switch before you play: maximum-performance power plan (High performance on laptops), notifications paused, Game Mode on and Xbox background recording off, Windows Search indexing paused, and the background apps you tick (OneDrive, Teams, Phone Link, Widgets, Adobe; browsers, torrents and Docker are offered but not ticked) are closed. One switch after: everything goes back exactly as it was, and the closed apps can be reopened. The previous state is saved to `data\gaming.json` before anything changes, so it is restored even after a restart or a crash. It is also undoable from History. Games, Discord, VPN and virtual machines are never closed.
+- **New: welcome guide** on first start, in 3 steps: language and look; what you want (faster Windows, free space, gaming, simple menu); a summary of exactly what will happen, starting with a restore point. Nothing changes before the last step. It can be opened again from Settings or Search.
+- **New: simple menu** (Settings): hides the expert pages (Developer, Diagnostics); they still open from Search (Ctrl+K).
+- Reliability: the window now loads the shared engine from `classic\PCTools.ps1` up to a clear `JT-ENGINE-END` marker instead of a fragile text match. A new test makes sure the shared part only defines things and runs nothing by itself.
+- Tests: a full update test with a local web server (download, SHA-256 check, a tampered file is refused; on Windows also the real file replacement: data and logs kept, old files removed). The tests also make the README pictures, which every release now carries.
+- CI: `upload-artifact` v6 (Node 24).
+
 ## v2.6.3
 - Tests: on Windows PowerShell 5.1 a single search result is not a list, and `.Count` of a single custom object is empty; the search checks now always work with lists. (The app itself was fine: the search showed the right result.)
 - Clearer result names in two internal functions (DNS change, large-file scan); no change in behaviour.

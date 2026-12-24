@@ -41,7 +41,7 @@ function Get-PaletteEntries([string]$query) {
         @('home.btn.clean', '$UI.NavClean.IsChecked = $true; Start-Clean -Defaults'), @('home.btn.restore', 'Start-Task ''rep.rp.t'' ''New-RestorePointCore'' @{} { param($TK); if ($TK.Result) { [void](Add-History ''repair'' ''hist.restorepoint'') } }'),
         @('sp.run', 'Show-Page ''Net''; Start-SpeedTest'), @('net.analyze', 'Show-Page ''Net''; Start-NetAnalysis'),
         @('upd.scan', '$App.AppsTab = ''updates''; Show-Page ''Apps''; Build-AppsPage; Start-UpdateScan'), @('lo.scan', '$App.CleanTab = ''left''; Show-Page ''Clean''; Build-CleanTabs; Start-LeftoverScan'),
-        @('pal.seccheck', 'Show-Page ''Security''; Start-SecurityCheck'), @('pal.appupdate', 'Start-AppUpdateCheck'), @('tw.btn.rec', 'Show-Page ''Tweaks''')
+        @('pal.seccheck', 'Show-Page ''Security''; Start-SecurityCheck'), @('pal.appupdate', 'Start-AppUpdateCheck'), @('tw.btn.rec', 'Show-Page ''Tweaks'''), @('gm.title', 'Show-Page ''Home'''), @('set.btn.welcome', 'Show-Welcome')
     )
     foreach ($a in $acts) { & $add (T $a[0]) 'pal.sub.action' (Get-EnglishText $a[0]) '' ([scriptblock]::Create($a[1])) }
     # every Windows setting (opens the Windows settings page)

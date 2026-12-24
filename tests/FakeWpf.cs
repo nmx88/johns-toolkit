@@ -17,7 +17,7 @@ namespace Windows.Controls {
   public class FE {
     public object Parent; public string Text; public double FontSize; public object FontWeight, TextWrapping, Margin, Padding, VerticalAlignment, HorizontalAlignment, Foreground, Background, Style, Tag, Content, Orientation, Cursor, ToolTip, Visibility, Fill, Effect, BorderBrush, FontFamily, CornerRadius, BorderThickness, TextTrimming;
     object _child; public object Child { get { return _child; } set { var e=value as FE; if(e!=null){ if(e.Parent!=null) throw new InvalidOperationException("Child already has a parent"); e.Parent=this; } _child=value; } }
-    public bool ClipToBounds; public double Width, Height, Opacity = 1, Value, StrokeThickness; public object Stroke, StrokeLineJoin, Data, StrokeStartLineCap, StrokeEndLineCap, Stretch; public string Title; public bool? IsChecked; public string GroupName; public bool IsEnabled = true;
+    public bool ClipToBounds; public object LayoutTransform; public bool IsHitTestVisible = true; public double Width, Height, Opacity = 1, Value, StrokeThickness; public object Stroke, StrokeLineJoin, Data, StrokeStartLineCap, StrokeEndLineCap, Stretch; public string Title; public bool? IsChecked; public string GroupName; public bool IsEnabled = true;
     public ElCollection Children, Items; public Collection<object> RowDefinitions = new Collection<object>(), ColumnDefinitions = new Collection<object>();
     public FE(){ Children = new ElCollection(this); Items = new ElCollection(this); }
     public void SetResourceReference(object dp, object key){ if(key==null) throw new ArgumentNullException("key"); }
@@ -36,6 +36,7 @@ namespace Windows.Controls {
 namespace Windows.Media {
   public struct Color { public byte R,G,B,A; public static Color FromRgb(byte r, byte g, byte b){ return new Color{R=r,G=g,B=b,A=255}; } }
   public static class ColorConverter { public static object ConvertFromString(string s){ s=s.TrimStart('#'); return Color.FromRgb(Convert.ToByte(s.Substring(0,2),16),Convert.ToByte(s.Substring(2,2),16),Convert.ToByte(s.Substring(4,2),16)); } }
+  public class ScaleTransform { public ScaleTransform(double x, double y){} }
   public class SolidColorBrush { public double Opacity = 1; public SolidColorBrush(Color c){} public void Freeze(){} }
   public class LinearGradientBrush { public LinearGradientBrush(Color a, Color b, double ang){} }
   public class FontFamily { public FontFamily(string s){} }

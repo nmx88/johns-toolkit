@@ -55,7 +55,9 @@ Write-Host "`n1) Static checks" -ForegroundColor Cyan
 $psFiles = @(Get-ChildItem $Root -Recurse -Include *.ps1 | Where-Object { $_.FullName -notmatch '[\\/](dist|tests[\\/]out)[\\/]' })
 $guiFiles = @(Get-ChildItem (Join-Path $Root 'app/gui') -Filter *.ps1 | Sort-Object Name)
 $classic = Read-Utf8 (Join-Path $Root 'classic/PCTools.ps1')
-$classicEngine = $classic.Substring(0, $classic.IndexOf('if ($Auto) { Invoke-AutoClean; return }'))
+$jtCut = $classic.IndexOf('# ===== JT-ENGINE-END =====')
+if ($jtCut -le 0) { $jtCut = $classic.Length }   # reported by the check below
+$classicEngine = $classic.Substring(0, $jtCut)
 $coreText = Read-Utf8 (Join-Path $Root 'app/Core.ps1')
 $guiText = ($guiFiles | ForEach-Object { Read-Utf8 $_.FullName }) -join "`r`n"
 $xamlText = Read-Utf8 (Join-Path $Root 'app/MainWindow.xaml')
@@ -64,6 +66,21 @@ $en = @{}; foreach ($p in (Read-Utf8 (Join-Path $Root 'lang/en.json') | ConvertF
 Invoke-Check 'static' "Every .ps1 file parses ($($psFiles.Count) files)" {
     $bad = foreach ($f in $psFiles) { $e = $null; [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e) | Out-Null; if ($e.Count) { "$($f.Name): $($e[0].Message) (line $($e[0].Extent.StartLineNumber))" } }
     if ($bad) { "FAIL:" + ($bad -join '; ') }
+}
+Invoke-Check 'static' 'The classic script has exactly one engine-end marker, and the shared part runs nothing by itself' {
+    $n = ([regex]::Matches($classic, '(?m)^# ===== JT-ENGINE-END =====\s*$')).Count
+    if ($n -ne 1) { return "FAIL:found $n marker lines (must be exactly 1)" }
+    # above the marker only definitions are allowed: functions, variables, Add-Type, param - never a menu or Read-Host
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($classicEngine, [ref]$null, [ref]$null)
+    $bad = @(foreach ($st in $ast.EndBlock.Statements) {
+        if ($st -is [System.Management.Automation.Language.FunctionDefinitionAst] -or $st -is [System.Management.Automation.Language.AssignmentStatementAst]) { continue }
+        $txt = $st.Extent.Text
+        if ($txt -match '^\s*(Add-Type|Set-StrictMode|\$ErrorActionPreference|\[(Console|Net\.ServicePointManager)\])') { continue }
+        # an if that only sets folders/variables (no commands except path helpers) is setup, not a program
+        if ($st -is [System.Management.Automation.Language.IfStatementAst] -and -not @($st.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -notmatch '^(Join-Path|Split-Path|Test-Path|Get-Date)$' }, $true)).Count) { continue }
+        "line $($st.Extent.StartLineNumber): $(($txt -split "`n")[0].Trim())"
+    })
+    if ($bad) { 'FAIL:runs code when loaded: ' + (($bad | Select-Object -First 3) -join ' | ') } else { 'ok' }
 }
 Invoke-Check 'static' 'The combined window program parses (as the Launcher builds it)' {
     $all = $classicEngine + "`r`n" + $coreText + "`r`n" + $guiText + "`r`nStart-JohnsToolkitWindow"
@@ -204,6 +221,60 @@ Invoke-Check 'logic' 'Update: picks the right download and refuses to update a g
     "chose $($a.Name)"
 } -OnlyExceptions
 
+Invoke-Check 'update' 'Update end-to-end: download from a local "GitHub", verify SHA-256, replace files, keep data and logs' {
+    $base = Join-Path ([IO.Path]::GetTempPath()) ('jt-upd-' + [guid]::NewGuid().ToString('N'))
+    $srv = Join-Path $base 'srv'; $inst = Join-Path $base 'install'; $stage = Join-Path $base 'stage\JohnsToolkit'
+    New-Item -ItemType Directory -Path $srv, $stage -Force | Out-Null
+    $keepRoot = $AppRoot; $keepData = $CoreData
+    $ps = $null; $listener = $null
+    try {
+        # 1) a "new version" 9.9.9 built from this repository
+        foreach ($d in 'app', 'classic', 'lang', 'assets') { Copy-Item -Path (Join-Path $Root $d) -Destination $stage -Recurse -Force }
+        foreach ($f in 'README.md', 'LICENSE', 'Start-JohnsToolkit.bat') { Copy-Item (Join-Path $Root $f) $stage -Force }
+        $cfg = Join-Path $stage 'app\config.json'; [IO.File]::WriteAllText($cfg, ([IO.File]::ReadAllText($cfg) -replace '"version"\s*:\s*"[^"]+"', '"version": "9.9.9"'))
+        $zip = Join-Path $srv 'JohnsToolkit-v9.9.9.zip'
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory((Split-Path $stage), $zip)
+        [IO.File]::WriteAllText((Join-Path $srv 'SHA256SUMS.txt'), ('{0}  JohnsToolkit-v9.9.9.zip' -f (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()))
+        # 2) the installed "old version": a copy of this repository with personal data and one file the new version no longer has
+        foreach ($d in 'app', 'classic', 'lang', 'assets') { Copy-Item -Path (Join-Path $Root $d) -Destination (Join-Path $inst $d) -Recurse -Force }
+        New-Item -ItemType Directory -Path (Join-Path $inst 'data'), (Join-Path $inst 'logs') -Force | Out-Null
+        Set-Content (Join-Path $inst 'data\settings.json') '{"lang":"el","theme":"matrix"}'; Set-Content (Join-Path $inst 'logs\history.log') 'old log'
+        Set-Content (Join-Path $inst 'app\gui\98-Removed.ps1') '# file that no longer exists in the new version'
+        # 3) a tiny local web server in the background
+        $port = Get-Random -Minimum 20000 -Maximum 40000
+        $listener = [System.Net.HttpListener]::new(); $listener.Prefixes.Add("http://localhost:$port/"); $listener.Start()
+        $ps = [powershell]::Create()
+        [void]$ps.AddScript({ param($l, $dir) while ($l.IsListening) { try { $c = $l.GetContext(); $f = Join-Path $dir ($c.Request.Url.AbsolutePath.TrimStart('/')); if (Test-Path -LiteralPath $f) { $b = [IO.File]::ReadAllBytes($f); $c.Response.ContentLength64 = $b.Length; $c.Response.OutputStream.Write($b, 0, $b.Length) } else { $c.Response.StatusCode = 404 }; $c.Response.Close() } catch { } } }).AddArgument($listener).AddArgument($srv)
+        $null = $ps.BeginInvoke()
+        $rel = [pscustomobject]@{ Latest = '9.9.9'; Assets = @([pscustomobject]@{ Name = 'JohnsToolkit-v9.9.9.zip'; Url = "http://localhost:$port/JohnsToolkit-v9.9.9.zip" }, [pscustomobject]@{ Name = 'SHA256SUMS.txt'; Url = "http://localhost:$port/SHA256SUMS.txt" }) }
+        $script:AppRoot = $inst; $script:CoreData = Join-Path $inst 'data'
+        $prep = Install-AppUpdate $rel
+        if (-not $prep.Ok) { return "FAIL:download/verify failed: $($prep.Why)" }
+        # a tampered checksum must be refused
+        [IO.File]::WriteAllText((Join-Path $srv 'SHA256SUMS.txt'), ('{0}  JohnsToolkit-v9.9.9.zip' -f ('0' * 64)))
+        $bad = Install-AppUpdate $rel
+        if ($bad.Ok -or $bad.Why -ne 'hash') { return 'FAIL:a wrong checksum was NOT refused' }
+        if (-not $OnWindows) { return 'download, SHA-256 check and tamper refusal ok (file replacement needs Windows: robocopy)' }
+        # 4) run the real updater script, exactly as the app does, but without starting the new version
+        $env:JT_UPDATE_NO_START = '1'
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $prep.Updater -WaitPid 999999 -Src $prep.Src -Dst $inst | Out-Null
+        Remove-Item Env:\JT_UPDATE_NO_START -ErrorAction SilentlyContinue
+        $v = ([IO.File]::ReadAllText((Join-Path $inst 'app\config.json')) | ConvertFrom-Json).version
+        $p = @()
+        if ($v -ne '9.9.9') { $p += "version is $v, not 9.9.9" }
+        if ((Get-Content (Join-Path $inst 'data\settings.json') -Raw) -notmatch 'matrix') { $p += 'data\settings.json was changed' }
+        if (-not (Test-Path (Join-Path $inst 'logs\history.log'))) { $p += 'logs were removed' }
+        if (Test-Path (Join-Path $inst 'app\gui\98-Removed.ps1')) { $p += 'an old file was not removed' }
+        if (-not (Test-Path (Join-Path $inst 'logs\update.log'))) { $p += 'no logs\update.log' }
+        if ($p) { 'FAIL:' + ($p -join '; ') } else { 'v9.9.9 installed, data and logs kept, old file removed, tampered download refused' }
+    } finally {
+        $script:AppRoot = $keepRoot; $script:CoreData = $keepData
+        if ($listener) { try { $listener.Stop(); $listener.Close() } catch {} }
+        if ($ps) { try { $ps.Stop(); $ps.Dispose() } catch {} }
+        Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+    }
+} -OnlyExceptions
 # ---------------------------------------------------------------- safe stand-ins
 $script:Calls = [System.Collections.ArrayList]::new(); $script:Tasks = [System.Collections.ArrayList]::new()
 function Rec([string]$w) { [void]$script:Calls.Add($w) }
@@ -337,7 +408,7 @@ Invoke-Check 'ui' 'No background task starts before the window is shown' {
 
 # Sample data so every page has content to show and click
 function Set-Fixtures {
-    $App.Specs = @(@{ K = 'spec.cpu'; V = 'Test CPU' }, @{ K = 'spec.ram'; V = '32 GB' })
+    $App.Specs = @(@{ K = 'spec.model'; V = 'Gigabyte Z690 AORUS ELITE DDR4' }, @{ K = 'spec.os'; V = 'Windows 11 Pro 25H2 (build 26200) · 64-bit' }, @{ K = 'spec.cpu'; V = '12th Gen Intel(R) Core(TM) i7-12700K · 12 cores / 20 threads · 3.60 GHz' }, @{ K = 'spec.ram'; V = '32 GB · DDR4 · 2 × 16 GB · 3600 MT/s' }, @{ K = 'spec.gpu'; V = 'AMD Radeon RX 7700 XT · 12 GB' })
     $App.Leftovers = [System.Collections.ArrayList]@([pscustomobject]@{ Cat = 'startup'; Label = 'Old updater'; Missing = 'C:\Gone\upd.exe' }); $App.LeftSel = @{ 0 = $true }
     $App.Big = @{ Root = 'C:\'; Files = @([pscustomobject]@{ Path = 'C:\nonexistent\a.iso'; Name = 'a.iso'; Dir = 'C:\nonexistent'; Size = 2GB; Date = (Get-Date) }, [pscustomobject]@{ Path = 'C:\nonexistent\Docker\wsl\disk\docker_data.vhdx'; Name = 'docker_data.vhdx'; Dir = 'x'; Size = 40GB; Date = (Get-Date) }) }
     $App.Dupes = @{ Total = 1; Wasted = 3MB; Root = 'C:\'; Groups = @([pscustomobject]@{ Size = 3MB; Count = 2; Wasted = 3MB; Files = @([pscustomobject]@{ Path = 'C:\nonexistent\a.jpg'; Date = (Get-Date) }, [pscustomobject]@{ Path = 'C:\nonexistent\b.jpg'; Date = (Get-Date) }) }) }; $App.DupSel = @{ 'C:\nonexistent\b.jpg' = $true }
@@ -471,6 +542,18 @@ if ($RealWpf) {
             Show-Page 'Net'; Build-NetPage; Save-Screenshot (Join-Path $shots "themes\$th-Network.png")
         } -OnlyExceptions
     }
+    # Showcase pictures for the README (attached to every release, so the README always shows the latest version)
+    Invoke-Check 'screens' 'Showcase pictures for the README' {
+        $sc = Join-Path $OutDir 'showcase'; New-Item -ItemType Directory -Path $sc -Force | Out-Null
+        $UI.TxtOs.Text = 'Windows 11 Pro 25H2'; $App.Settings.flicker = $false
+        Set-Theme 'synthwave'; Set-Fixtures; Show-Page 'Home'; Set-SignStatic; Save-Screenshot (Join-Path $sc 'home.png')
+        Set-Theme 'dark'; Set-Fixtures; Show-Page 'Net'; Build-NetPage; Save-Screenshot (Join-Path $sc 'network.png')
+        Set-Theme 'matrix'; Set-Fixtures; $App.CleanTab = 'temp'; Show-Page 'Clean'; Build-CleanTabs; Save-Screenshot (Join-Path $sc 'cleanup.png')
+        Set-Theme 'nightclub'; Show-Page 'Home'; $App.WStep = 2; $App.WGoals = @{ clean = $true; speed = $true; gaming = $true; simple = $true }; $UI.Welcome.Visibility = 'Visible'; Build-Welcome; Save-Screenshot (Join-Path $sc 'welcome.png'); $UI.Welcome.Visibility = 'Collapsed'
+        Set-Theme 'dark'; Show-Page 'Settings'; Show-Palette; $UI.PaletteBox.Text = 'dns'; Update-PaletteResults; Save-Screenshot (Join-Path $sc 'search.png'); Hide-Palette
+        Set-Theme 'dark'
+        "$(@(Get-ChildItem $sc -Filter *.png).Count) pictures"
+    } -OnlyExceptions
     Set-Theme 'dark'
 } else { Add-Result 'screens' 'Screenshots' 'skip' 'need real WPF (Windows)' }
 

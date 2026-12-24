@@ -2,7 +2,7 @@
 #  John's Toolkit by nmx88 - Core (logic without UI)
 #  Windows 10/11 - https://github.com/nmx88/johns-toolkit
 # ======================================================================
-$AppVersion = '2.6.3'
+$AppVersion = '2.7.0'
 $AppName    = "John's Toolkit"
 $AppAuthor  = 'nmx88'
 if (-not $AppRoot) { $AppRoot = Split-Path -Parent $PSScriptRoot }
@@ -1633,6 +1633,7 @@ function Invoke-HistoryUndoCore([string]$id) {
         'leftovers' { if (Test-Path -LiteralPath $u.Dir) { $r = Restore-LeftoverBackupCore $u.Dir; $ok = ($r.Fail -eq 0) } else { $ok = $false } }
         'pin' { $ok = ((Set-PinCore $u.Id (-not [bool]$u.Pinned)) -eq 0) }
         'wu' { [void](Set-WuHidden $u.Id (-not [bool]$u.Hidden)) }
+        'gaming' { $r = Disable-GamingMode $false; $ok = ([bool]$r.Ok -or $r.Why -eq 'off') }   # already off = nothing left to undo
         default { $ok = $false }
     }
     if ($ok) {
@@ -1713,6 +1714,7 @@ try { Wait-Process -Id $WaitPid -Timeout 90 -ErrorAction SilentlyContinue } catc
 Start-Sleep -Seconds 1
 foreach ($d in 'app', 'classic', 'lang', 'assets') { & robocopy.exe (Join-Path $Src $d) (Join-Path $Dst $d) /MIR /R:3 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null; L "$d -> robocopy $LASTEXITCODE" }
 foreach ($f in Get-ChildItem -LiteralPath $Src -File) { try { Copy-Item -LiteralPath $f.FullName -Destination $Dst -Force -ErrorAction Stop; L "copied $($f.Name)" } catch { L "FAILED $($f.Name): $($_.Exception.Message)" } }
+if ($env:JT_UPDATE_NO_START) { L 'test run: the new version is not started'; return }   # used by the automated tests
 $exe = Join-Path $Dst 'JohnsToolkit.exe'
 if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe }
 else { Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$(Join-Path $Dst 'app\Launcher.ps1')`"" }
@@ -1725,4 +1727,116 @@ L 'started the new version'
 }
 function Start-AppUpdater($prep) {
     Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$($prep.Updater)`" -WaitPid $PID -Src `"$($prep.Src)`" -Dst `"$AppRoot`""
+}
+
+# ======================================================================
+#  v2.7: GAMING MODE - one click on, one click off, everything restored exactly
+# ======================================================================
+# Background apps that may be closed for a game. Never offered: games, launchers, Discord, VPN apps,
+# virtual machines (closing them loses unsaved work) and anything that is part of Windows.
+$GamingCandidates = @(
+    @{ Key = 'onedrive'; Name = 'OneDrive'; P = '^OneDrive$'; Tick = $true; Note = 'gm.n.onedrive' }
+    @{ Key = 'teams'; Name = 'Microsoft Teams'; P = '^(ms-teams|Teams)$'; Tick = $true; Note = 'gm.n.teams' }
+    @{ Key = 'phone'; Name = 'Phone Link'; P = '^PhoneExperienceHost$'; Tick = $true; Note = '' }
+    @{ Key = 'widgets'; Name = 'Widgets'; P = '^Widgets$'; Tick = $true; Note = '' }
+    @{ Key = 'adobe'; Name = 'Adobe Creative Cloud'; P = '^(Creative Cloud|CCXProcess|CCLibrary|AdobeIPCBroker)$'; Tick = $true; Note = '' }
+    @{ Key = 'browsers'; Name = 'Web browsers (Chrome, Edge, Firefox, Brave, Opera)'; P = '^(chrome|msedge|firefox|brave|opera)$'; Tick = $false; Note = 'gm.n.browsers' }
+    @{ Key = 'torrent'; Name = 'Torrent (qBittorrent, uTorrent)'; P = '^(qbittorrent|uTorrent|BitTorrent)$'; Tick = $false; Note = 'gm.n.torrent' }
+    @{ Key = 'docker'; Name = 'Docker Desktop'; P = '^(Docker Desktop|com\.docker\.backend)$'; Tick = $false; Note = 'gm.n.docker' }
+)
+function Get-GamingFile { return (Join-Path $CoreData 'gaming.json') }
+function Get-GamingState {
+    $f = Get-GamingFile
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    try { return (ConvertFrom-Json ([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8))) } catch { return $null }
+}
+# Which of the candidates are running right now (with their memory use)
+function Get-GamingApps {
+    $procs = @(Get-Process -ErrorAction SilentlyContinue)
+    $out = @()
+    foreach ($c in $GamingCandidates) {
+        $m = @($procs | Where-Object { "$($_.ProcessName)" -match $c.P })
+        if ($m.Count -eq 0) { continue }
+        $mem = 0.0; foreach ($p in $m) { $mem += [double]$p.WorkingSet64 }
+        $out += [pscustomobject]@{ Key = $c.Key; Name = $c.Name; Tick = [bool]$c.Tick; Note = $c.Note; Mem = $mem; Count = $m.Count }
+    }
+    return $out
+}
+function Get-GamingPlanTarget {
+    # Desktops get "Ultimate performance"; laptops "High performance" (Ultimate drains a battery fast)
+    if (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue) { return 'high' }
+    return 'ultimate'
+}
+function Enable-GamingMode([string[]]$closeKeys) {
+    if (Get-GamingState) { return @{ Ok = $false; Why = 'already' } }
+    $toastKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'
+    $tw = @{}; foreach ($id in 'gamemode', 'gamedvr') { $t = $Tweaks | Where-Object { $_.Id -eq $id } | Select-Object -First 1; if ($t) { $tw[$id] = [bool](Get-TweakState $t) } }
+    $ws = Get-Service -Name WSearch -ErrorAction SilentlyContinue
+    $before = [ordered]@{
+        Plan = "$(Get-ActivePlanGuid)"; Toasts = (Get-RegValue $toastKey 'ToastEnabled')
+        Search = [bool]($ws -and "$($ws.Status)" -eq 'Running'); GameMode = $tw['gamemode']; GameDvr = $tw['gamedvr']
+    }
+    $done = @()
+    # Save what will change BEFORE changing anything, so a crash halfway can still be undone
+    $state = [ordered]@{ On = $true; Since = (Get-Date).ToString('s'); Before = $before; Closed = @() }
+    New-Item -ItemType Directory -Path $CoreData -Force | Out-Null
+    [IO.File]::WriteAllText((Get-GamingFile), (ConvertTo-Json -InputObject $state -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+
+    Set-TK 10 (T 'gm.s.power') ''
+    $target = Get-GamingPlanTarget
+    if (-not (Set-PowerPlanCore $target)) { $target = 'high'; [void](Set-PowerPlanCore 'high') }
+    $done += (T 'gm.d.power') -f (T "pw.$target")
+    Set-TK 25 (T 'gm.s.notify') ''
+    Set-RegValue $toastKey 'ToastEnabled' 'DWord' 0; $done += (T 'gm.d.notify')
+    Set-TK 35 (T 'gm.s.game') ''
+    foreach ($id in 'gamemode', 'gamedvr') { $t = $Tweaks | Where-Object { $_.Id -eq $id } | Select-Object -First 1; if ($t -and -not (Get-TweakState $t)) { Set-Tweak $t $true } }
+    $done += (T 'gm.d.game')
+    if ($before.Search) { Set-TK 45 (T 'gm.s.search') ''; Stop-Service -Name WSearch -Force -ErrorAction SilentlyContinue; $done += (T 'gm.d.search') }
+
+    $closed = @(); $freed = 0.0
+    $keys = @($closeKeys | Where-Object { $_ })
+    for ($i = 0; $i -lt $keys.Count; $i++) {
+        $c = $GamingCandidates | Where-Object { $_.Key -eq $keys[$i] } | Select-Object -First 1; if (-not $c) { continue }
+        Set-TK (55 + 40.0 * $i / [Math]::Max(1, $keys.Count)) ((T 'gm.s.close') -f $c.Name) ''
+        $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { "$($_.ProcessName)" -match $c.P })
+        if ($procs.Count -eq 0) { continue }
+        $path = ''; foreach ($p in $procs) { try { if ($p.Path -and -not $path -and $p.MainWindowHandle -ne 0) { $path = "$($p.Path)" } } catch {} }
+        if (-not $path) { foreach ($p in $procs) { try { if ($p.Path) { $path = "$($p.Path)"; break } } catch {} } }
+        foreach ($p in $procs) { $freed += [double]$p.WorkingSet64; try { [void]$p.CloseMainWindow() } catch {} }   # polite close first: browsers keep their tabs
+        Start-Sleep -Seconds 3
+        foreach ($p in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { "$($_.ProcessName)" -match $c.P })) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+        $closed += [pscustomobject]@{ Key = $c.Key; Name = $c.Name; Path = $path }
+        Add-TKLog ((T 'gm.closed1') -f $c.Name) 'ok'
+    }
+    $state.Closed = $closed
+    [IO.File]::WriteAllText((Get-GamingFile), (ConvertTo-Json -InputObject $state -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+    if ($closed.Count -gt 0) { $done += (T 'gm.d.closed') -f $closed.Count, (Format-Size $freed) }
+    Set-TK 100 (T 'gm.on.done') ''
+    Write-AppLog "Gaming mode ON ($target, closed $($closed.Count))"
+    return @{ Ok = $true; Done = $done; Closed = $closed.Count; Freed = $freed }
+}
+function Disable-GamingMode([bool]$reopen) {
+    $s = Get-GamingState
+    if (-not $s) { return @{ Ok = $false; Why = 'off' } }
+    $b = $s.Before; $problems = 0
+    Set-TK 15 (T 'gm.s.restore') ''
+    if ($b.Plan) { powercfg /setactive "$($b.Plan)" | Out-Null; if ((Get-ActivePlanGuid) -ne "$($b.Plan)") { $problems++ } }
+    Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' 'ToastEnabled' 'DWord' $b.Toasts   # $null removes it = Windows default
+    foreach ($pair in @(@('gamemode', $b.GameMode), @('gamedvr', $b.GameDvr))) {
+        $t = $Tweaks | Where-Object { $_.Id -eq $pair[0] } | Select-Object -First 1
+        if ($t -and $null -ne $pair[1] -and [bool](Get-TweakState $t) -ne [bool]$pair[1]) { Set-Tweak $t ([bool]$pair[1]) }
+    }
+    if ($b.Search) { Start-Service -Name WSearch -ErrorAction SilentlyContinue }
+    $reopened = 0
+    if ($reopen) {
+        foreach ($c in @($s.Closed)) {
+            if (-not $c.Path -or -not (Test-Path -LiteralPath $c.Path)) { continue }
+            Set-TK 70 ((T 'gm.s.reopen') -f $c.Name) ''
+            try { Start-Process -FilePath $c.Path -ErrorAction Stop; $reopened++ } catch {}
+        }
+    }
+    Remove-Item -LiteralPath (Get-GamingFile) -Force -ErrorAction SilentlyContinue
+    Set-TK 100 (T 'gm.off.done') ''
+    Write-AppLog "Gaming mode OFF (reopened $reopened, problems $problems)"
+    return @{ Ok = ($problems -eq 0); Reopened = $reopened }
 }

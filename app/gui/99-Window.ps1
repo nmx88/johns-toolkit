@@ -48,11 +48,14 @@ function New-MainWindow([string]$xaml) {
     $Win.Add_PreviewKeyDown({
         param($src, $e)
         if ("$($e.Key)" -eq 'K' -and ([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Control)) { Show-Palette; $e.Handled = $true; return }
-        if ($UI.Palette.Visibility -eq 'Visible') { Invoke-PaletteKey $e }
+        if ($UI.Palette.Visibility -eq 'Visible') { Invoke-PaletteKey $e; return }
+        if ($UI.Welcome.Visibility -eq 'Visible' -and "$($e.Key)" -eq 'Escape') { Hide-Welcome; $e.Handled = $true }
     })
     # Update
     $UI.BtnUpdateBanner.Add_Click({ Show-AppUpdateOffer })
     $UI.ChkAutoUpdate.Add_Click({ $App.Settings.autoUpdate = [bool]$UI.ChkAutoUpdate.IsChecked; Save-AppSettings $App.Settings })
+    $UI.ChkSimple.Add_Click({ $App.Settings.simple = [bool]$UI.ChkSimple.IsChecked; Save-AppSettings $App.Settings; Update-MenuMode })
+    $UI.BtnWelcome.Add_Click({ Show-Welcome })
     $UI.BtnQuickClassic.Add_Click({ $UI.NavNet.IsChecked = $true })
     $UI.BtnCopySpecs.Add_Click({ Copy-Specs })
 
@@ -63,11 +66,8 @@ function New-MainWindow([string]$xaml) {
     $UI.BtnCleanDefaults.Add_Click({ foreach ($c in Get-CleanCategories) { $App.CleanSel[$c.Id] = [bool]$c.Def }; Build-CleanList })
 
     $UI.BtnRec.Add_Click({
-        $n = 0; $changed = @()
-        foreach ($t in (Get-VisibleTweaks | Where-Object { $_.Recommended })) { if (-not (Get-TweakState $t)) { Set-Tweak $t $true; $n++; $changed += @{ Id = $t.Id; Was = $false } } }
-        if ($n -gt 0) { [void](Add-History 'tweak' 'hist.rec' @($n) @{ Type = 'tweaks'; Items = $changed }) }
-        Build-TweakList
-        if ($n -gt 0) { $UI.TxtTweakMsg.Text = (T 'tw.rec.done') -f $n; $App.NeedsRestart = $true; $UI.RestartBanner.Visibility = 'Visible' } else { $UI.TxtTweakMsg.Text = T 'tw.rec.none' }
+        $n = Invoke-RecommendedTweaks
+        if ($n -gt 0) { $UI.TxtTweakMsg.Text = (T 'tw.rec.done') -f $n } else { $UI.TxtTweakMsg.Text = T 'tw.rec.none' }
     })
     $UI.BtnRestoreAll.Add_Click({
         if (-not (Confirm-Box (T 'tw.restore.confirm'))) { return }
@@ -121,7 +121,8 @@ function New-MainWindow([string]$xaml) {
         $App.Shown = $true
         Write-GuiStage 'window shown'
         if (-not $App.SpecsLang) { $App.SpecsLang = $script:LangCode; Start-SpecsScan }
-        if (Test-UpdateCheckDue) { Start-AppUpdateCheck -Quiet }   # once a day, silent, waits behind the specs scan
+        if ($App.FirstRun -and -not $App.Settings.welcomeDone) { Show-Welcome }   # only on the very first start
+        elseif (Test-UpdateCheckDue) { Start-AppUpdateCheck -Quiet }   # once a day, silent, waits behind the specs scan
     })
 
     # ---------- Εκκίνηση ----------

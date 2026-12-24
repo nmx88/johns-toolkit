@@ -66,8 +66,11 @@ try {
         if (-not (Test-Path -LiteralPath $f)) { throw "Missing file: $f" }
     }
     $classicText = Read-Utf8 (Join-Path $ToolDir 'PCTools.ps1')
-    $cut = $classicText.IndexOf('if ($Auto) { Invoke-AutoClean; return }')
-    if ($cut -gt 0) { $classicText = $classicText.Substring(0, $cut) }
+    # Only the shared part of the classic script is loaded. Without the marker the whole console program
+    # would run hidden inside the window process (the app would seem not to open), so stop with a clear message.
+    $cut = $classicText.IndexOf('# ===== JT-ENGINE-END =====')
+    if ($cut -le 0) { throw 'classic\PCTools.ps1 is missing its "# ===== JT-ENGINE-END =====" line. Please extract the whole zip again.' }
+    $classicText = $classicText.Substring(0, $cut)
     $Engine = $classicText + "`r`n" + (Read-Utf8 (Join-Path $PSScriptRoot 'Core.ps1'))
     $WorkerEngine = $Engine + "`r`n" + (Read-Utf8 (Join-Path $PSScriptRoot 'Worker.ps1'))
     Write-Stage "engine loaded ($($Engine.Length) chars)"
